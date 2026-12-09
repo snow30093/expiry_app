@@ -13,7 +13,7 @@ void main() {
       await databaseFactory.deleteDatabase(p.join(await getDatabasesPath(), 'test_home.db'));
       await Repo.i.init(name: 'test_home.db');
       Map<String, String> prod(String code, String store, String name) =>
-          {'條碼': code, '部門': 'A01', '品名': name, '店內碼': store, '到期日期': kNone};
+          {'條碼': code, '部門': 'A01', '品名': name, '店內碼': store, '效期': kNone};
       await Repo.i.upsertProducts([
         prod('4710000000001', '2100012318426', '蜂蜜卸妝油180ml'),
         prod('4710000000002', '2100012318433', '蜂蜜潔顏膏90g'),
@@ -59,5 +59,28 @@ void main() {
     await settle();
     expect(find.textContaining('搜尋結果'), findsNothing);
     expect(find.textContaining('未處理'), findsOneWidget);
+
+    // 在「未處理」卡片點「⋮」→「徹底刪除商品」→ 確認刪除，資料庫與畫面皆消失
+    await tester.tap(find.byTooltip('更多動作').first);
+    await settle();
+    expect(find.text('徹底刪除商品'), findsOneWidget);
+    await tester.tap(find.text('徹底刪除商品'));
+    await settle();
+    await tester.tap(find.text('徹底刪除'));
+    await settle();
+    expect(await tester.runAsync(() => Repo.i.findProduct('4710000000002')), isNull);
+    expect(find.text('蜂蜜潔顏膏90g'), findsNothing);
+
+    // 切到「待登錄」分頁，同樣可點「⋮」→「徹底刪除商品」永久移除
+    await tester.tap(find.textContaining('待登錄'));
+    await settle();
+    expect(find.text('蜂蜜卸妝油180ml'), findsOneWidget);
+    await tester.tap(find.byTooltip('更多動作').first);
+    await settle();
+    await tester.tap(find.text('徹底刪除商品'));
+    await settle();
+    await tester.tap(find.text('徹底刪除'));
+    await settle();
+    expect(await tester.runAsync(() => Repo.i.findProduct('4710000000003')), isNull);
   });
 }

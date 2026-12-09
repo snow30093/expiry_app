@@ -79,7 +79,7 @@ const _sortLabels = {
   SortMode.name: '品名',
 };
 
-const _pendingTab = '待登錄'; // 匯入時沒有到期日期、還沒登錄到期日的商品
+const _pendingTab = '待登錄'; // 匯入時沒有效期、還沒登錄到期日的商品
 const _statusFilters = ['未處理', _pendingTab, '即將過期', '正常', '已處理', '全部'];
 const _pageSize = 300;
 
@@ -635,10 +635,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ],
       );
 
-  /// 待登錄的商品：點一下打開登錄畫面
+  /// 待登錄的商品：點一下打開登錄畫面；長按或點右側「⋮」可登錄或徹底刪除
   Widget _pendingCard(Map<String, Object?> p) => _shell(
         color: _orange,
         onTap: () => _register(p),
+        onLongPress: () => _pendingActions(p),
         lead: const Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.edit_calendar, size: 30, color: _orange),
           SizedBox(height: 2),
@@ -648,7 +649,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           '${p['dept']}・店內碼 ${p['store_code']}',
           '點一下登錄到期日',
         ]),
-        trailing: const Icon(Icons.chevron_right, color: _grey),
+        trailing: IconButton(
+          tooltip: '更多動作',
+          icon: const Icon(Icons.more_vert, color: _grey),
+          onPressed: () => _pendingActions(p),
+        ),
       );
 
   Widget _card(Map<String, Object?> b, {VoidCallback? onTap}) {
@@ -703,13 +708,74 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  void _actions(Map<String, Object?> b) {
+  Future<void> _confirmDeleteProduct(String barcode, String name) async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              title: const Text('徹底刪除商品？'),
+              content: Text(
+                '確定要永久刪除「$name」（國碼 $barcode）嗎？\n\n'
+                '此操作會將商品與所有效期紀錄從資料庫徹底移除，無法復原。',
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                      backgroundColor: _red, minimumSize: const Size(96, 44)),
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('徹底刪除'),
+                ),
+              ],
+            ));
+    if (ok != true || !mounted) return;
+    final ids = await Repo.i.deleteProduct(barcode);
+    for (final id in ids) {
+      await Notifier.cancel(id);
+    }
+    await _load();
+    if (mounted) _msg('已徹底刪除「$name」');
+  }
+
+  void _pendingActions(Map<String, Object?> p) {
+    final barcode = '${p['barcode'] ?? ''}';
+    final name = '${p['name'] ?? ''}';
     showModalBottomSheet(
         context: context,
         builder: (_) => SafeArea(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 ListTile(
-                    title: Text('${b['name'] ?? ''}',
+                    title: Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.bold))),
+                ListTile(
+                    leading: const Icon(Icons.edit_calendar, color: kPink),
+                    title: const Text('登錄到期日'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _register(p);
+                    }),
+                ListTile(
+                    leading: const Icon(Icons.delete_forever, color: _red),
+                    title: const Text('徹底刪除商品', style: TextStyle(color: _red)),
+                    subtitle: const Text('從資料庫永久移除（下架不再販售）'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _confirmDeleteProduct(barcode, name);
+                    }),
+              ]),
+            ));
+  }
+
+  void _actions(Map<String, Object?> b) {
+    final barcode = '${b['barcode'] ?? ''}';
+    final name = '${b['name'] ?? ''}';
+    showModalBottomSheet(
+        context: context,
+        builder: (_) => SafeArea(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ListTile(
+                    title: Text(name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.bold))),
@@ -733,13 +799,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       _load();
                     }),
                 ListTile(
-                    leading: const Icon(Icons.delete, color: _red),
-                    title: const Text('刪除這筆'),
+                    leading: const Icon(Icons.event_busy, color: _orange),
+                    title: const Text('清除效期（退回待登錄）'),
+                    subtitle: const Text('保留商品資料，僅移除本次到期日'),
                     onTap: () async {
                       Navigator.pop(context);
                       await Repo.i.softDelete(b['id'] as String);
                       await Notifier.cancel(b['id'] as String);
                       _load();
+                    }),
+                ListTile(
+                    leading: const Icon(Icons.delete_forever, color: _red),
+                    title: const Text('徹底刪除商品', style: TextStyle(color: _red)),
+                    subtitle: const Text('從資料庫永久移除（下架不再販售）'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _confirmDeleteProduct(barcode, name);
                     }),
               ]),
             ));

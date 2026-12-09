@@ -7,7 +7,9 @@ import 'db.dart';
 
 /// 匯入／匯出商品檔：支援 .csv（UTF-8 / Big5）、.xlsx、.xls（只能讀）
 
-const _wanted = ['部門', '品名', '條碼', '店內碼', '到期日期'];
+const _required = ['部門', '品名', '條碼', '店內碼'];
+const _expiryCol = '效期';
+const _wanted = [..._required, _expiryCol];
 final _sci = RegExp(r'^\d+(\.\d+)?[eE]\+?\d+$'); // Excel 的科學記號，例如 4.71989E+12
 
 class ImportResult {
@@ -113,10 +115,10 @@ List<String> _headerOf(List row) =>
 
 String _shown(String k) => k == '條碼' ? '國碼' : k;
 
-/// 表頭不一定在第一行（Excel 常有標題列），在前 10 行裡找
+/// 表頭不一定在第一行（Excel 常有標題列），在前 10 行裡找（效期欄位為選填）
 int? _findHeader(List<List<dynamic>> rows) {
   for (var i = 0; i < rows.length && i < 10; i++) {
-    if (_wanted.every(_headerOf(rows[i]).contains)) return i;
+    if (_required.every(_headerOf(rows[i]).contains)) return i;
   }
   return null;
 }
@@ -128,7 +130,7 @@ ParsedCsv parseRows(List<List<dynamic>> rows) {
   final h0 = _findHeader(rows);
   if (h0 == null) {
     final header = _headerOf(rows.first);
-    final missing = _wanted.where((k) => !header.contains(k)).map(_shown).toList();
+    final missing = _required.where((k) => !header.contains(k)).map(_shown).toList();
     throw Exception('缺少欄位：${missing.join('、')}');
   }
   final header = _headerOf(rows[h0]);
@@ -136,7 +138,7 @@ ParsedCsv parseRows(List<List<dynamic>> rows) {
 
   String cell(List r, String k) {
     final i = idx[k]!;
-    if (i >= r.length) return kNone;
+    if (i < 0 || i >= r.length) return kNone;
     final v = r[i].toString().trim();
     return v.isEmpty ? kNone : v;
   }
@@ -158,10 +160,10 @@ ParsedCsv parseRows(List<List<dynamic>> rows) {
     }
     if (!kDepts.contains(m['部門'])) { failed.add('$line：部門「${m['部門']}」不在清單內'); continue; }
     if (_sci.hasMatch(m['店內碼']!)) warnings.add('$line：店內碼被 Excel 轉成科學記號');
-    if (m['到期日期'] == '0') m['到期日期'] = kNone; // 0 代表沒有日期
-    final raw = m['到期日期']!;
-    m['到期日期'] = normDate(raw);
-    if (raw != kNone && m['到期日期'] == kNone) warnings.add('$line：日期「$raw」無法辨識');
+    if (m['效期'] == '0') m['效期'] = kNone; // 0 代表沒有日期
+    final raw = m['效期']!;
+    m['效期'] = normDate(raw);
+    if (raw != kNone && m['效期'] == kNone) warnings.add('$line：日期「$raw」無法辨識');
     if (good.containsKey(code)) {
       // 原因放固定文字，摘要時才能歸成同一組
       warnings.add('$line（同第${firstLine[code]}行）：國碼重複，以後面那一行為準');
@@ -173,7 +175,7 @@ ParsedCsv parseRows(List<List<dynamic>> rows) {
   return ParsedCsv(good.values.toList(), failed, warnings);
 }
 
-/// 匯入檔案（格式自動判斷），寫入資料庫並登錄檔案裡的到期日期
+/// 匯入檔案（格式自動判斷），寫入資料庫並登錄檔案裡的效期（若有提供）
 Future<ImportResult> importFile(Uint8List bytes) async {
   // 幾萬行的檔案在背景解析，避免畫面卡住
   final p = switch (sniffKind(bytes)) {

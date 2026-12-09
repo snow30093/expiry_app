@@ -17,10 +17,10 @@ void main() {
     expect(p.failed, isEmpty);
     expect(p.good.length, 3);
     expect(p.good[0]['條碼'], '4719892835893');
-    expect(p.good[0]['到期日期'], '2030-01-01');
+    expect(p.good[0]['效期'], '2030-01-01');
     expect(p.good[1]['條碼'], '068060286727'); // 開頭的 0 保留
     expect(p.good[1]['品名'], '品名, 有逗號');
-    expect(p.good[1]['到期日期'], kNone);
+    expect(p.good[1]['效期'], kNone);
     expect(p.good[2]['店內碼'], kNone);
     expect(p.good[2]['品名'], '"引號"商品');
   }
@@ -75,8 +75,29 @@ void main() {
     expect(p.failed, isEmpty);
     expect(p.good[0]['條碼'], '4719892835893');
     expect(p.good[0]['店內碼'], '2100012318426');
-    expect(p.good[0]['到期日期'], '2030-02-03');
-    expect(p.good[1]['到期日期'], kNone);
+    expect(p.good[0]['效期'], '2030-02-03');
+    expect(p.good[1]['效期'], kNone);
+  });
+
+  test('Excel 沒有「效期」欄位也能正常匯入', () {
+    final book = Excel.createExcel();
+    final sheet = book[book.tables.keys.first];
+    sheet.appendRow([
+      TextCellValue('國碼'),
+      TextCellValue('部門'),
+      TextCellValue('店內碼'),
+      TextCellValue('品名'),
+    ]);
+    sheet.appendRow([
+      TextCellValue('4719892835893'),
+      TextCellValue('A01'),
+      TextCellValue('S1'),
+      TextCellValue('無效期欄商品'),
+    ]);
+    final p = parseExcel(Uint8List.fromList(book.encode()!));
+    expect(p.failed, isEmpty);
+    expect(p.good.single['品名'], '無效期欄商品');
+    expect(p.good.single['效期'], kNone);
   });
 
   test('Excel 缺欄位', () {

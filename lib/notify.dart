@@ -40,7 +40,13 @@ class Notifier {
   static Future<void> showNow(String id, String title, String body) =>
       _p.show(id: notificationId(id), title: title, body: body, notificationDetails: _details);
 
-  static Future<void> cancel(String id) => _p.cancel(id: notificationId(id));
+  static Future<void> cancel(String id) async {
+    try {
+      await _p.cancel(id: notificationId(id));
+    } catch (e) {
+      debugPrint('cancel failed: $e');
+    }
+  }
 
   static Future<void> _chain = Future.value();
 
