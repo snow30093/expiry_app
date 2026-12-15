@@ -71,10 +71,11 @@ void main() {
     expect(await tester.runAsync(() => Repo.i.findProduct('4710000000002')), isNull);
     expect(find.text('蜂蜜潔顏膏90g'), findsNothing);
 
-    // 切到「待登錄」分頁，同樣可點「⋮」→「徹底刪除商品」永久移除
+    // 切到「待登錄」分頁，卡片應顯示國碼，且同樣可點「⋮」→「徹底刪除商品」永久移除
     await tester.tap(find.textContaining('待登錄'));
     await settle();
     expect(find.text('蜂蜜卸妝油180ml'), findsOneWidget);
+    expect(find.text('A01・國碼 4710000000001'), findsOneWidget);
     await tester.tap(find.byTooltip('更多動作').first);
     await settle();
     await tester.tap(find.text('徹底刪除商品'));

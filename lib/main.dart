@@ -646,7 +646,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           Text('待登錄', style: TextStyle(fontSize: 13, color: _orange, fontWeight: FontWeight.bold)),
         ]),
         body: _nameAndInfo('${p['name']}', [
-          '${p['dept']}・店內碼 ${p['store_code']}',
+          '${p['dept']}・國碼 ${p['barcode']}',
           '點一下登錄到期日',
         ]),
         trailing: IconButton(
